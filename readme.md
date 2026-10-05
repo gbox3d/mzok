@@ -63,6 +63,9 @@ MZOK 는 **저장만** 한다. 언제 보낼지는 보내는 쪽(바로터널 �
 - 대가: `gbox3d.github.io` 아래의 다른 Pages 와 `localStorage` 를 같이 쓰므로, 그 페이지들의 스크립트도 토큰을 읽을 수 있다.
   공용 PC 에서는 쓰고 나서 로그아웃하고, 샜다고 의심되면 토큰을 바꾼다.
 - 배포: `main` 브랜치의 `docs/` 가 그대로 Pages 로 나간다(push 하면 끝).
+- 버전: 머리글의 `v<번호> · <배포 시각>`. 번호는 페이지를 고칠 때 `docs/index.html` 의 `PAGE_VERSION` 을 손으로 올린다.
+  배포 시각은 저절로 나온다 — Pages 는 배포할 때마다 모든 파일의 `Last-Modified` 를 그 시각으로 바꾼다.
+  Pages 응답은 `Cache-Control: max-age=600` 이라 배포 직후 10분 안에는 옛 페이지가 보일 수 있다. 시각이 옛것이면 Ctrl+F5.
 
 ## 구조
 

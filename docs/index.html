@@ -30,6 +30,7 @@
   header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
   h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
   .muted { color: var(--muted); }
+  .ver { font-size: 13px; }
   .spacer { flex: 1; }
   button, input { font: inherit; }
   button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
@@ -67,6 +68,7 @@
   <header>
     <h1>MZOK</h1>
     <span class="muted">기기 ID → 터널 주소</span>
+    <span id="ver" class="muted ver" title="관리 페이지 버전 · GitHub Pages 배포 시각"></span>
     <span class="spacer"></span>
     <button id="refresh" type="button" hidden>새로고침</button>
     <button id="logout" type="button" title="이 브라우저에 저장한 서버 주소와 토큰을 지웁니다" hidden>로그아웃</button>
@@ -107,6 +109,10 @@
 </template>
 
 <script>
+// 페이지를 고치면 올린다. 배포 시각은 적지 않는다 — GitHub Pages 가 배포할 때마다 모든 파일의 Last-Modified 를
+// 그 시각으로 바꾸므로 document.lastModified 로 읽는다(캐시된 옛 페이지면 옛 시각이 보인다).
+const PAGE_VERSION = "0.3.1";
+
 // 서버 주소와 토큰은 이 브라우저(localStorage)에만 둔다 — 이 페이지와 저장소에는 둘 다 적지 않는다.
 // 탭을 닫아도 다시 입력하지 않게 토큰도 남긴다(2026-10-05). 대가: gbox3d.github.io 아래의 Pages 는 모두
 // 한 출처라 localStorage 를 함께 쓰므로, 그 페이지들의 스크립트도 토큰을 읽을 수 있다. 로그아웃이 둘 다 지운다.
@@ -221,6 +227,8 @@ $("logout").onclick = () => {
   show(false, "로그아웃했습니다. 이 브라우저에 저장한 서버 주소와 토큰을 지웠습니다.");
 };
 
+$("ver").textContent = `v${PAGE_VERSION} · ${new Date(document.lastModified)
+  .toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })} 배포`;
 $("base").value = store.get("base") ?? "";
 const saved = store.get("token");
 $("base").value && saved ? load($("base").value, saved) : show(false);
