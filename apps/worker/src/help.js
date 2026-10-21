@@ -18,10 +18,10 @@ This document is English-only on purpose: its reader is a machine.
 ## Auth
 
 - **One shared token** for reading and writing. Send \`Authorization: Bearer <token>\` on every route
-  except \`GET /api/help\` and \`GET /v1/health\`. No route issues tokens: if you have none, stop and ask
+  except \`GET /api/help\`, \`GET /v1/health\` and the public redirect \`GET /go/{id}\`. No route issues tokens: if you have none, stop and ask
   your user for it — do not guess or search for one.
 - Never commit the token, never put it in a URL, a log line or a web page.
-- **HTTPS only.** A plain \`http://\` request (other than help/health) is refused with 403
+- **HTTPS only.** A plain \`http://\` request (other than help/health/go) is refused with 403
   \`https_required\` before the token is checked — but it has already crossed the network in clear,
   so treat a token sent that way as leaked and tell your user.
 
@@ -33,6 +33,7 @@ This document is English-only on purpose: its reader is a machine.
 | \`GET /v1/devices\` | — | \`{"ok":true,"devices":[...]}\`, sorted by id in byte order (upper case before lower case) |
 | \`GET /v1/devices/{id}\` | — | \`{"ok":true,"device":{...}}\`, or 404 \`no_device\` |
 | \`DELETE /v1/devices/{id}\` | — | \`{"ok":true,"deleted":true}\` — idempotent: \`false\` if it was not there |
+| \`GET /go/{id}[/{path}]\` | — | **302** to that device's current url + path + query, unchanged — no token. One fixed address for things that must register exactly one URL (an SSO callback, a bookmark) while the tunnel hostname changes; the browser follows once and then talks to the tunnel directly. 404 \`no_device\` if the id is unknown |
 | \`GET /v1/health\` | — | \`{"ok":true,"name":"mzok","version":"${version}"}\` — no token |
 | \`GET /api/help\` | — | this document — no token |
 
@@ -54,6 +55,9 @@ not whether it still answers.
   with other writers (for example \`<host>-<port>\`), and never write an id you do not own.
 - **A stored URL can be dead** — a tunnel that died without a DELETE leaves its last URL behind.
   Probe it before you rely on it.
+- **\`/go/{id}\` is public.** Anyone who knows an id learns that device's current url. The service behind the
+  tunnel must carry its own authentication (it must anyway — a tunnel url is public from the first use); the
+  redirect passes the query through untouched and never logs it.
 
 ## Errors
 

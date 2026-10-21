@@ -1,12 +1,12 @@
 // MZOK — 기기 ID → 주소. 같은 ID 로 넣으면 덮어쓰고, 없으면 새로 만든다. 목록을 본다.
 //
-// 토큰은 하나다(Worker secret MZOK_TOKEN) — 읽기·쓰기 모두. health 와 help(/api/help)만 토큰 없이 답한다.
+// 토큰은 하나다(Worker secret MZOK_TOKEN) — 읽기·쓰기 모두. health 와 help(/api/help), 그리고 중계 /go/{id} 만 토큰 없이 답한다.
 // 언제 무엇을 보낼지는 보내는 쪽(바로터널 등)이 정한다. 여기는 저장만 한다.
 // 관리 페이지는 GitHub Pages(docs/)에 있고, 브라우저가 부를 수 있게 그 출처 하나에만 CORS 를 연다.
 
 import { helpText } from "./help.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 // "." 과 ".." 은 뺀다 — URL 파서(workerd·curl)가 점 세그먼트를 접어서 그 경로에는 닿을 수 없다.
 const ID_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,64}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -60,6 +60,20 @@ async function route(request, env) {
     });
   }
 
+  // 공개 중계 — GET /go/{id}[/{경로}][?쿼리] 는 토큰 없이 그 기기의 **지금 주소**로 302 한다(0.4.0).
+  // 왜: 퀵터널 주소는 재시작마다 바뀌는데, 바깥 시스템(중앙 SSO 의 콜백 등록, 책갈피)은 주소 하나를 정확히 박아야 한다.
+  // 그래서 "안 바뀌는 주소"를 여기 하나 두고 경로·쿼리를 그대로 붙여 보낸다. 업무 트래픽은 지나가지 않는다 —
+  // 브라우저는 302 를 한 번 따라간 뒤 터널 주소와 직접 말한다(방문마다 Workers 요청 1건).
+  // 토큰이 없는 이유: 302 를 따라가는 것은 사람의 브라우저라 헤더를 실을 수 없다. 기기 ID 는 비밀이 아니고(보드·문서에 적힌다),
+  // 드러나는 것은 주소뿐이며 그 주소의 서비스가 제 인증을 가진다(가져야 한다 — 터널 주소는 쓰는 순간 공개다).
+  // 쿼리(SSO 의 code·state 등)는 그대로 넘기고 여기서 기록하지 않는다. http 로 와도 보낸다 — 실린 토큰이 없다.
+  const g = url.pathname.match(/^\/go\/([^/]+)(\/.*)?$/);
+  if (g) {
+    if (method !== "GET" && method !== "HEAD") return notAllowed();
+    if (!ID_RE.test(g[1])) return fail(400, "bad_id", "기기 ID 는 영문·숫자·. _ - 1~64자");
+    return goDevice(env, g[1], g[2] || "/", url.search);
+  }
+
   // workers.dev 는 http:// 도 리다이렉트 없이 받는다. 토큰이 평문으로 오지 않게 거절한다.
   if (isPlainHttp(request, url)) {
     return fail(403, "https_required", "https:// 로 부른다 — http 로는 토큰이 평문으로 지나간다");
@@ -103,6 +117,16 @@ async function listDevices(env) {
 async function getDevice(env, id) {
   const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
   return row ? ok({ device: present(row) }) : fail(404, "no_device", `${id} 는 없다`);
+}
+
+// 302 — 저장된 정규형 주소(뒤 / 없음) + 경로(/ 로 시작) + 쿼리 그대로. 없는 기기는 404 — 브라우저에도 JSON 으로(디버깅용).
+async function goDevice(env, id, rest, search) {
+  const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
+  if (!row) return fail(404, "no_device", `${id} 는 없다`);
+  return new Response(null, {
+    status: 302,
+    headers: { location: row.url + rest + search, "cache-control": "no-store" },
+  });
 }
 
 async function putDevice(request, env, id) {

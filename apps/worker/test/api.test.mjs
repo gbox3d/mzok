@@ -65,7 +65,7 @@ test("/api/help 는 토큰 없이 markdown 으로, 이 서버의 주소·버전�
   assert.ok(md.includes("`https://mzok.example.workers.dev`"), "주소는 요청마다 계산한다");
   const version = (await call("GET", "/v1/health", { token: null })).json.version;
   assert.ok(md.includes(`\`${version}\``));
-  for (const route of ["PUT /v1/devices/{id}", "GET /v1/devices", "GET /v1/devices/{id}", "DELETE /v1/devices/{id}", "GET /v1/health", "GET /api/help"]) {
+  for (const route of ["PUT /v1/devices/{id}", "GET /v1/devices", "GET /v1/devices/{id}", "DELETE /v1/devices/{id}", "GET /go/{id}", "GET /v1/health", "GET /api/help"]) {
     assert.ok(md.includes(route), `도움말에 ${route}`);
   }
   for (const code of ["bad_id", "bad_url", "unauthorized", "https_required", "no_device", "not_found", "method_not_allowed", "internal"]) {
@@ -176,6 +176,31 @@ test("로컬이 아닌 http:// 는 토큰을 보기 전에 거절한다", async 
   assert.equal(r.json.error, "https_required");
   assert.equal((await call("GET", "/v1/devices", { base: "https://mzok.example.workers.dev" })).status, 200);
   assert.equal((await call("GET", "/v1/health", { base: "http://mzok.example.workers.dev" })).status, 200);
+});
+
+test("GET /go/{id}[/경로?쿼리] 는 토큰 없이 지금 주소로 302 — 경로·쿼리 그대로, http 로 와도, 없는 기기 404, 잘못된 id 400, POST 405", async () => {
+  await put("go-01", "https://abc.trycloudflare.com/");
+  const go = (u, init = {}) => mf.dispatchFetch(u, { redirect: "manual", ...init });
+  const cb = await go("https://mzok.example.workers.dev/go/go-01/omtide/auth/callback?code=abc&state=x%20y");
+  assert.equal(cb.status, 302);
+  assert.equal(cb.headers.get("location"), "https://abc.trycloudflare.com/omtide/auth/callback?code=abc&state=x%20y");
+  assert.equal(cb.headers.get("cache-control"), "no-store");
+  const root = await go("https://mzok.example.workers.dev/go/go-01");
+  assert.equal(root.status, 302);
+  assert.equal(root.headers.get("location"), "https://abc.trycloudflare.com/");
+  const slash = await go("https://mzok.example.workers.dev/go/go-01/");
+  assert.equal(slash.headers.get("location"), "https://abc.trycloudflare.com/");
+  const http = await go("http://mzok.example.workers.dev/go/go-01/x");
+  assert.equal(http.status, 302, "실린 토큰이 없으니 http 로 와도 보낸다");
+  const none = await go("https://mzok.example.workers.dev/go/no-such/x");
+  assert.equal(none.status, 404);
+  assert.equal((await none.json()).error, "no_device");
+  const bad = await go("https://mzok.example.workers.dev/go/bad%20id/x");
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error, "bad_id");
+  const post = await go("https://mzok.example.workers.dev/go/go-01", { method: "POST" });
+  assert.equal(post.status, 405);
+  await call("DELETE", "/v1/devices/go-01");
 });
 
 test("없는 경로 404, 안 받는 메서드 405", async () => {
