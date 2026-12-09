@@ -12,7 +12,8 @@
 //
 // config (every field optional):
 //   tokens     {registry, central, operator, kek}: MZOK_TOKEN, MZOK_CENTRAL_TOKEN, MZOK_OPERATOR_TOKEN,
-//              MZOK_POLICY_KEK. Missing ones are generated. 0.4.2 reads only MZOK_TOKEN.
+//              MZOK_POLICY_KEK. Missing ones are generated. The kek is base64 of 32 bytes, the Worker's own format;
+//              any other kek makes the runner refuse to start.
 //   policies   {id: {key, beaconPath}} -> MZOK_RELAY_POLICIES. null or absent: no such binding.
 //   routes     {"https://origin": "http://127.0.0.1:<port>"}: where beacon fetches for that origin go.
 //   devices    [{id, url, kind?}]
@@ -35,6 +36,7 @@ const LOOPBACK = /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/;
 const ORIGIN = /^https:\/\/[a-z0-9.-]+$/;
 const BINDINGS = { registry: "MZOK_TOKEN", central: "MZOK_CENTRAL_TOKEN", operator: "MZOK_OPERATOR_TOKEN", kek: "MZOK_POLICY_KEK" };
 const FAULT_MODES = new Set(["status", "drop", "delay"]);
+const KEK = /^[A-Za-z0-9+/]{43}=$/;
 
 const secret = () => randomBytes(32).toString("base64url");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,8 +46,9 @@ export async function startLocalMzok(config = {}) {
   if (!["current", "runtime-kind"].includes(schema)) throw new Error(`unknown schema mode ${schema}`);
   const seed = config.seed ?? (schema === "current" ? "worker" : "direct");
   const tokens = {};
-  for (const name of Object.keys(BINDINGS)) tokens[name] = config.tokens?.[name] || (name === "kek" ? randomBytes(32).toString("hex") : secret());
+  for (const name of Object.keys(BINDINGS)) tokens[name] = config.tokens?.[name] || (name === "kek" ? randomBytes(32).toString("base64") : secret());
   if (new Set(Object.values(tokens)).size !== Object.keys(tokens).length) throw new Error("token classes must have distinct values");
+  if (!KEK.test(tokens.kek)) throw new Error("tokens.kek must be base64 of 32 bytes (44 characters with padding)");
   const routes = { ...(config.routes ?? {}) };
   for (const [origin, target] of Object.entries(routes)) checkRoute(origin, target);
 

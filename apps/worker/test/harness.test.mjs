@@ -3,7 +3,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { startLocalMzok } from "./harness/mzok-local.mjs";
 
 const ORIGIN = "https://beacon.harness.test";
@@ -80,13 +80,37 @@ test("runner: an armed fault fires once and the log keeps token classes, never v
   const second = await call("PUT", "/v1/devices/scratch-1", { token: "registry", body: { url: "https://scratch.harness.test" } });
   assert.equal(second.status, 200);
   assert.equal((await second.json()).device.url, "https://scratch.harness.test");
-  assert.equal((await call("GET", "/v1/devices/scratch-1", { token: "operator" })).status, 401);
+  // 0.5.0: the operator token is known but its scope is the relay policies, so a registry read is 403, not 401.
+  assert.equal((await call("GET", "/v1/devices/scratch-1", { token: "operator" })).status, 403);
   const log = await (await fetch(`${mzok.url}/__harness/log?since=${since}`)).json();
   assert.deepEqual(log.requests.map((e) => [e.method, e.path, e.status, e.token, e.fault]), [
     ["PUT", "/v1/devices/scratch-1", 500, "registry", "status"],
     ["PUT", "/v1/devices/scratch-1", 200, "registry", null],
-    ["GET", "/v1/devices/scratch-1", 401, "operator", null],
+    ["GET", "/v1/devices/scratch-1", 403, "operator", null],
   ]);
   const text = JSON.stringify(mzok.log());
   for (const value of [...Object.values(mzok.tokens), KEY]) assert.equal(text.includes(value), false);
+});
+
+test("runner: a base64 kek stores a D1 policy that relays; any other kek format refuses to start", async () => {
+  for (const kek of [randomBytes(32).toString("hex"), randomBytes(32).toString("base64url"), randomBytes(16).toString("base64"), "x"]) {
+    await assert.rejects(startLocalMzok({ tokens: { kek } }), /kek must be base64 of 32 bytes/);
+  }
+  const kek = randomBytes(32).toString("base64");
+  const other = await startLocalMzok({
+    tokens: { kek }, routes: { [ORIGIN]: `http://127.0.0.1:${beacon.address().port}` },
+    devices: [{ id: "SELF_X01", url: ORIGIN, kind: "service" }],
+  });
+  try {
+    assert.equal(other.tokens.kek, kek);
+    const put = await fetch(`${other.url}/v1/relay-policies/SELF_X01`, {
+      method: "PUT", headers: { authorization: `Bearer ${other.tokens.operator}` }, body: JSON.stringify(POLICY),
+    });
+    assert.equal(put.status, 200);
+    const res = await fetch(`${other.url}/go/SELF_X01/`, { redirect: "manual" });
+    assert.equal(res.status, 302, "no MZOK_RELAY_POLICIES here: the key came from D1 under the bound KEK");
+    assert.equal(res.headers.get("location"), `${ORIGIN}/`);
+  } finally {
+    await other.dispose();
+  }
 });
