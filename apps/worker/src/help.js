@@ -5,8 +5,9 @@ export function helpText(origin, version) {
 
 A tiny key-value service: each **device id** maps to **one URL** — typically the current Cloudflare
 quick-tunnel address of that device, which changes every time its tunnel restarts. Writers PUT the
-latest URL under their id; readers GET it. MZOK only stores. It does not open, watch or test tunnels;
-whoever sends (for example baro_tunnel) decides when to send.
+latest URL under their id; readers GET it. MZOK stores discovery URLs. It does not open or watch tunnels; whoever sends (for example
+baro_tunnel) decides when to send. The optional public relay verifies destination ownership before
+redirecting a browser; it never proxies service pages, images or business API traffic.
 
 This document is English-only on purpose: its reader is a machine.
 
@@ -21,7 +22,7 @@ This document is English-only on purpose: its reader is a machine.
   except \`GET /api/help\`, \`GET /v1/health\` and the public redirect \`GET /go/{id}\`. No route issues tokens: if you have none, stop and ask
   your user for it — do not guess or search for one.
 - Never commit the token, never put it in a URL, a log line or a web page.
-- **HTTPS only.** A plain \`http://\` request (other than help/health/go) is refused with 403
+- **HTTPS only.** A plain \`http://\` request (other than help/health) is refused with 403
   \`https_required\` before the token is checked — but it has already crossed the network in clear,
   so treat a token sent that way as leaked and tell your user.
 
@@ -30,17 +31,39 @@ This document is English-only on purpose: its reader is a machine.
 | Method and path | Body | Answer |
 |---|---|---|
 | \`PUT /v1/devices/{id}\` | \`{"url": "https://..."}\` | **Upsert**: overwrites the id if it exists, creates it otherwise → \`{"ok":true,"device":{...}}\` |
-| \`GET /v1/devices\` | — | \`{"ok":true,"devices":[...]}\`, sorted by id in byte order (upper case before lower case) |
+| \`GET /v1/devices\` | — | \`{"ok":true,"devices":[...]}\`, **device entries only**, sorted by id in byte order (upper case before lower case) |
 | \`GET /v1/devices/{id}\` | — | \`{"ok":true,"device":{...}}\`, or 404 \`no_device\` |
 | \`DELETE /v1/devices/{id}\` | — | \`{"ok":true,"deleted":true}\` — idempotent: \`false\` if it was not there |
-| \`GET /go/{id}[/{path}]\` | — | **302** to that device's current url + path + query, unchanged — no token. One fixed address for things that must register exactly one URL (an SSO callback, a bookmark) while the tunnel hostname changes; the browser follows once and then talks to the tunnel directly. 404 \`no_device\` if the id is unknown |
+| \`GET /go/{id}[/{path}]\` | — | **302** to a configured device's proven HTTPS origin + path + query, unchanged — no browser token. One fixed address for things that must register exactly one URL (an SSO callback, a bookmark) while the tunnel hostname changes; the browser follows once and then talks to the tunnel directly. 404 \`no_device\` if the id is unknown |
 | \`GET /v1/health\` | — | \`{"ok":true,"name":"mzok","version":"${version}"}\` — no token |
 | \`GET /api/help\` | — | this document — no token |
 
 Every success is HTTP 200 with \`"ok":true\`; a PUT does not tell whether it created or overwrote.
-A device is \`{"id": "pi-01", "url": "https://abc.trycloudflare.com", "updatedAt": "<ISO-8601>"}\`.
+A device is \`{"id": "pi-01", "url": "https://abc.trycloudflare.com", "updatedAt": "<ISO-8601>", "kind": "device"}\`.
 \`updatedAt\` is when that id was last PUT (server clock). It tells you when the URL was last *sent*,
 not whether it still answers.
+
+## Device list and compatibility address records
+
+The portal and \`GET /v1/devices\` list physical-device records only. Version 0.4.2
+adds persisted \`kind\`, exactly \`device\` or \`service\`. Existing fixed-address
+consumers may keep keyed compatibility records using \`PUT /v1/devices/{id}\`
+with \`{"url":"https://...","kind":"service"}\`; these never appear in the device
+list. Individual GET and the ownership-verified relay keep working by ID.
+There is no service catalog or service traffic proxy in this list.
+
+A newly inserted URL-only record defaults to \`device\` for older device publishers.
+On updates, omitted \`kind\` preserves the existing classification: a legacy
+heartbeat cannot turn a service back into a device. Service publishers must send
+\`kind: "service"\` so classification also survives deletion and re-creation.
+Classification is explicit stored data, never inferred from an ID prefix or a
+hardcoded service-name list. An invalid kind returns 400 \`bad_kind\`.
+
+The first authenticated registry request adds the classification column when
+upgrading an older database, using only its existing bound database. It preserves
+all existing records. Public relay, health and unauthorized requests do not
+perform schema initialization. For fresh deployments, normal migration0003 also
+creates this column; do not reapply its ALTER after automatic initialization.
 
 ## Rules
 
@@ -57,14 +80,51 @@ not whether it still answers.
   Probe it before you rely on it.
 - **\`/go/{id}\` is public.** Anyone who knows an id learns that device's current url. The service behind the
   tunnel must carry its own authentication (it must anyway — a tunnel url is public from the first use); the
-  redirect passes the query through untouched and never logs it.
+  redirect passes the query through untouched only after fresh ownership proof, and never logs it.
+  It returns no Location on a missing policy or failed proof. The response uses no-store and no-referrer.
+- **Relay trust is separate from discovery.** A shared registry token may change a URL but cannot
+  authorize its new owner to receive a callback. Only the Worker operator can set relay trust policies.
+
+## Configure an authenticated relay (operator only)
+
+Set the Worker **secret** \`MZOK_RELAY_POLICIES\` to a JSON object keyed by device id:
+
+\`\`\`json
+{"example-device":{"key":"<independent random ASCII secret, 32-256 characters>","beaconPath":"/auth/relay-proof"}}
+\`\`\`
+
+Use a different random key per device; never reuse MZOK_TOKEN or the service's SSO client secret.
+This policy is not stored in D1 and cannot be edited through PUT /v1/devices. No service-specific code
+or central login change is required to add another device. The registered device URL must be a
+canonical HTTPS **origin**, without a path, credentials, query or fragment. Existing registry APIs
+continue to allow HTTP and base paths; those entries cannot be used as authenticated relay targets.
+
+For every GET/HEAD relay visit, MZOK requests:
+\`GET <origin><beaconPath>?n=<32 lowercase hexadecimal random characters>\`.
+No browser query, cookies or Authorization header are sent to that endpoint. MZOK does not follow
+redirects, uses a 3-second timeout, and accepts only status 200, application/json, at most 1024 bytes:
+
+\`\`\`json
+{"mac":"<64 lowercase hexadecimal characters>"}
+\`\`\`
+
+The MAC is HMAC-SHA256, with UTF-8 key bytes, over UTF-8 \`nonce + "|" + canonical_origin\`.
+For example the origin is \`https://device.example\`, without a trailing slash or default port.
+The beacon signs its **configured current public HTTPS origin**, never an untrusted Host,
+X-Forwarded-Host or origin query. Validate the nonce format, keep the key secret, and return no-store.
+An old proof, a proof for another origin, or a redirect from the beacon cannot authorize forwarding.
+If the tunnel rotates during a login, retry from the new service URL so its own browser cookie matches.
+
+Ordinary service requests go directly to the service. This relay adds one Worker request, one D1 read
+and one bounded proof request per entry/callback visit; do not use it as a business API base URL.
 
 ## Errors
 
 Every error is JSON: \`{"ok":false,"error":"<code>","message":"<human text, in Korean>"}\`.
 Branch on \`error\`, never on \`message\`. Checks run in this order and the first failure answers:
 plain http (403) → token (401) → route (404) → id (400) → method (405) → body (400). So without a valid token
-every route except help and health answers 401, even one that does not exist.
+protected registry routes answer 401, even one that does not exist. The public relay instead checks
+HTTPS, method/id, device existence, trusted policy and destination proof, in that order.
 
 | Status | error | Meaning |
 |---|---|---|
@@ -75,6 +135,8 @@ every route except help and health answers 401, even one that does not exist.
 | 404 | \`no_device\` | no such id |
 | 404 | \`not_found\` | no such route |
 | 405 | \`method_not_allowed\` | the route exists, the method does not |
+| 502 | \`relay_unverified\` | target is not a canonical HTTPS origin or its fresh proof failed |
+| 503 | \`relay_unconfigured\` | device has no valid operator-managed relay policy |
 | 500 | \`internal\` | server fault; details are only in the server log |
 
 On a 500 or any answer that is not JSON, retry at most 3 times with backoff (1 s, 5 s, 30 s), then give up
