@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "CLOUDFLARE_CF_FETCH_ENABLED=false node --test \"test/*.test.mjs\"",
     "db:migrate:local": "wrangler d1 migrations apply mzok --local",
     "db:migrate:remote": "wrangler d1 migrations apply mzok --remote",
     "deploy": "wrangler deploy"
