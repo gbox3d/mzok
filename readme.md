@@ -1,4 +1,12 @@
-# MZOK
+# MZOK Portal Service
+
+기기 ID와 터널 주소를 연결하는 포털 서비스다. API와 DB는 Cloudflare Workers·D1에서,
+관리 화면은 GitHub Pages에서 실행한다.
+
+설치부터 재배포·백업·복구까지는 [운영 및 재현 가이드](docs/operations.md)를 따른다.
+접속 정보 예제는 [deploy/mzok.env.example](deploy/mzok.env.example)에 있다.
+`baro-tunnel-auto`는 이 API에 주소를 등록하는 외부 클라이언트의 PM2 이름이다.
+
 
 ## 개요
 

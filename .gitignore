@@ -3,3 +3,5 @@ node_modules/
 .dev.vars
 __localfiles/
 _forAI/
+.env
+/deploy/mzok.env
