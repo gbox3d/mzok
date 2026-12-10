@@ -1,12 +1,12 @@
 // MZOK — 기기 ID → 주소. 같은 ID 로 넣으면 덮어쓰고, 없으면 새로 만든다. 목록을 본다.
 //
-// 토큰은 하나다(Worker secret MZOK_TOKEN) — 읽기·쓰기 모두. health 와 help(/api/help), 그리고 중계 /go/{id} 만 토큰 없이 답한다.
+// 토큰은 하나다(Worker secret MZOK_TOKEN) — 읽기·쓰기 모두. health 와 help(/api/help)만 토큰 없이 답한다.
 // 언제 무엇을 보낼지는 보내는 쪽(바로터널 등)이 정한다. 여기는 저장만 한다.
 // 관리 페이지는 GitHub Pages(docs/)에 있고, 브라우저가 부를 수 있게 그 출처 하나에만 CORS 를 연다.
 
 import { helpText } from "./help.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 // "." 과 ".." 은 뺀다 — URL 파서(workerd·curl)가 점 세그먼트를 접어서 그 경로에는 닿을 수 없다.
 const ID_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,64}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -30,10 +30,6 @@ export default {
       // 원인은 응답이 아니라 로그로(`wrangler tail`) — 에러 문구를 밖에 보이지 않는다.
       console.error(err);
       res = fail(500, "internal", "서버 오류");
-    }
-    if (new URL(request.url).pathname.startsWith("/go/")) {
-      res.headers.set("cache-control", "no-store");
-      res.headers.set("referrer-policy", "no-referrer");
     }
     // 에러도 CORS 헤더를 달아야 페이지가 401 같은 답을 읽는다.
     if (request.headers.get("origin") === PAGE_ORIGIN) {
@@ -65,23 +61,9 @@ async function route(request, env) {
     });
   }
 
-  // workers.dev 는 http:// 도 받는다. 콜백의 code·state 도 보호해야 하므로 /go 보다 먼저 검사한다.
+  // workers.dev 는 http:// 도 리다이렉트 없이 받는다. 토큰이 평문으로 오지 않게 거절한다.
   if (isPlainHttp(request, url)) {
     return fail(403, "https_required", "https:// 로 부른다 — http 로는 인증 정보가 평문으로 지나간다");
-  }
-
-  // 공개 중계 — 신뢰 설정에 등록된 기기만, 현재 HTTPS 목적지의 소유 증명을 확인한 뒤 302 한다.
-  // 왜: 퀵터널 주소는 재시작마다 바뀌는데, 바깥 시스템(중앙 SSO 의 콜백 등록, 책갈피)은 주소 하나를 정확히 박아야 한다.
-  // 그래서 "안 바뀌는 주소"를 여기 하나 두고 경로·쿼리를 그대로 붙여 보낸다. 업무 트래픽은 지나가지 않는다 —
-  // 브라우저는 302 를 한 번 따라간 뒤 터널 주소와 직접 말한다(방문마다 Workers 요청 1건).
-  // 토큰이 없는 이유: 302 를 따라가는 것은 사람의 브라우저라 헤더를 실을 수 없다. 기기 ID 는 비밀이 아니고(보드·문서에 적힌다),
-  // 드러나는 것은 주소뿐이며 그 주소의 서비스가 제 인증을 가진다(가져야 한다 — 터널 주소는 쓰는 순간 공개다).
-  // 쿼리(SSO 의 code·state 등)는 검증 뒤에만 넘기고 기록하지 않는다. 업무 요청은 이곳을 통과하지 않는다.
-  const g = url.pathname.match(/^\/go\/([^/]+)(\/.*)?$/);
-  if (g) {
-    if (method !== "GET" && method !== "HEAD") return notAllowed();
-    if (!ID_RE.test(g[1])) return fail(400, "bad_id", "기기 ID 는 영문·숫자·. _ - 1~64자");
-    return goDevice(env, g[1], g[2] || "/", url.search);
   }
 
   if (!(await authorized(request, env))) {
@@ -158,82 +140,6 @@ async function listDevices(env) {
 async function getDevice(env, id) {
   const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
   return row ? ok({ device: present(row) }) : fail(404, "no_device", `${id} 는 없다`);
-}
-
-// 주소 갱신 토큰은 목적지의 신원을 보장하지 않는다. 증명 키는 별도 Worker secret 에 둔다.
-async function goDevice(env, id, rest, search) {
-  const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
-  if (!row) return fail(404, "no_device", `${id} 는 없다`);
-  const policy = relayPolicy(env, id);
-  if (!policy) return fail(503, "relay_unconfigured", "이 기기의 중계 신뢰 설정이 없다");
-  if (!(await provesOrigin(row.url, policy))) {
-    return fail(502, "relay_unverified", "HTTPS 목적지의 소유 증명을 확인하지 못했다");
-  }
-  return new Response(null, {
-    status: 302,
-    headers: { location: row.url + rest + search, "cache-control": "no-store" },
-  });
-}
-
-function relayPolicy(env, id) {
-  try {
-    const policies = JSON.parse(env.MZOK_RELAY_POLICIES);
-    if (!policies || typeof policies !== "object" || Array.isArray(policies) || !Object.hasOwn(policies, id)) return null;
-    const policy = policies[id];
-    if (!policy || typeof policy.key !== "string" || !/^[\x21-\x7e]{32,256}$/.test(policy.key)) return null;
-    if (typeof policy.beaconPath !== "string" || !/^\/(?!\/)[A-Za-z0-9/_~.-]+$/.test(policy.beaconPath)) return null;
-    if (new URL(policy.beaconPath, "https://example.invalid").pathname !== policy.beaconPath) return null;
-    return policy;
-  } catch {
-    return null;
-  }
-}
-
-async function provesOrigin(raw, policy) {
-  try {
-    const origin = new URL(raw);
-    // 기존 레지스트리는 http·하위 경로도 저장하지만, 인증 중계는 정규형 HTTPS origin 만 쓴다.
-    if (origin.protocol !== "https:" || origin.origin !== raw) return false;
-    const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    // 수신한 code/state 및 인증 헤더는 증명 요청에 싣지 않는다. 응답 리다이렉트도 따라가지 않는다.
-    const response = await fetch(`${raw}${policy.beaconPath}?n=${nonce}`, {
-      redirect: "manual", signal: AbortSignal.timeout(3000), headers: { accept: "application/json" },
-    });
-    if (response.status !== 200 || !/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type") ?? "")) return false;
-    const proof = await smallJson(response);
-    if (typeof proof?.mac !== "string" || !/^[0-9a-f]{64}$/.test(proof.mac)) return false;
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey("raw", encoder.encode(policy.key), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    const signature = Uint8Array.from(proof.mac.match(/../g), (pair) => parseInt(pair, 16));
-    return await crypto.subtle.verify("HMAC", key, signature, encoder.encode(`${nonce}|${origin.origin}`));
-  } catch {
-    return false;
-  }
-}
-
-async function smallJson(response) {
-  if (!response.body || Number(response.headers.get("content-length")) > 1024) return null;
-  const reader = response.body.getReader();
-  const chunks = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 1024) {
-        void reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 async function putDevice(request, env, id) {

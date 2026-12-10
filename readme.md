@@ -10,8 +10,8 @@
 
 ## 개요
 
-터널링을 위한 중계서비스 이다.
-항상바뀔수 있는 터널링 주소를 일정하게 확인해볼수있도록 중계를 해줄수있다.
+MZOK 는 기기 주소록이다 — 기기 ID 하나가 그 기기의 현재 터널 주소 하나를 가리킨다.
+어떤 트래픽도 중계하지 않는다. 주소만 알려 주고, 실제 통신은 터널을 통해 기기와 바로 오간다.
 
 ## 기능
 - 안정적인 고정주소가 필요하다.
@@ -41,13 +41,12 @@
 | `GET /v1/devices` | **기기만** 목록 (id 바이트 순 — 대문자가 소문자 앞) |
 | `GET /v1/devices/<id>` | 한 대 (없으면 404) |
 | `DELETE /v1/devices/<id>` | 지우기 (없어도 200) |
-| `GET /go/<id>[/경로][?쿼리]` | **토큰 없이** 신뢰 설정에 등록된 기기의 HTTPS 목적지를 증명한 뒤 302 (경로·쿼리 그대로) — 바깥에 고정 주소 하나를 박아야 할 때(SSO 콜백 등록, 책갈피). 브라우저는 한 번 따라간 뒤 터널과 직접 말한다 (0.4.1) |
 | `GET /v1/health` · `GET /api/help` | 살아 있는지 · 설명서 — 토큰 없이 |
 
 기기는 `{id, url, updatedAt, kind}` — `updatedAt` 은 마지막으로 PUT 한 시각이다.
 id 는 영문·숫자·`. _ -` 1~64자(`.`·`..` 단독은 안 됨), 대소문자 구분. url 은 http(s) 절대 주소(안쪽 공백·계정·`?쿼리`·`#조각`
 없이, 앞뒤 공백은 잘라 냄)이고, 서버는 URL 정규형으로 저장한다(스킴·호스트 소문자, 기본 포트·`.`/`..` 조각·끝의 `/` 제거).
-저장된 값은 응답의 `url` 로 확인한다. 레지스트리 API의 성공은 200, 공개 중계의 성공은 302 이다.
+저장된 값은 응답의 `url` 로 확인한다. 성공은 모두 200 이다.
 
 ```bash
 B=<MZOK_URL>; T=<토큰>
@@ -55,14 +54,14 @@ curl -X PUT "$B/v1/devices/pi-01" -H "Authorization: Bearer $T" -d '{"url":"http
 curl "$B/v1/devices" -H "Authorization: Bearer $T"
 ```
 
-주소를 언제 보낼지는 보내는 쪽(바로터널 등)이 정한다. MZOK는 주소 저장과 검증된 목적지로의 브라우저 이동을 담당한다.
+주소를 언제 보낼지는 보내는 쪽(바로터널 등)이 정한다. MZOK는 주소 저장만 담당한다.
 손으로 시험할 때는 `__localfiles/test.http`(VS Code REST Client, 토큰은 같은 폴더 `.env`).
 
 ## 기기 목록 원칙 (0.4.2)
 
-기기 목록과 관리 페이지에는 `kind=device`인 기기만 표시한다. 고정 주소의 기존 조회에 필요한 서비스 주소 레코드는 `kind=service`로 구분하고 목록에서 제외한다. ID별 주소 조회와 소유 증명을 거치는 `/go` 중계는 유지한다. 서비스 화면·API 트래픽은 해당 서비스 주소로 직접 연결한다.
+기기 목록과 관리 페이지에는 `kind=device`인 기기만 표시한다. 서비스 주소 레코드는 `kind=service`로 구분하고 목록에서 제외한다. ID별 주소 조회는 유지한다. 서비스 화면·API 트래픽은 해당 서비스 주소로 직접 연결한다.
 
-`PUT /v1/devices/<id>`에는 선택적으로 `kind`를 보낼 수 있다(`device` 또는 `service`). 기존 기기 게시기와 호환되도록 새 URL 전용 등록은 `device`이며, 기존 레코드를 URL만으로 갱신하면 저장된 분류를 보존한다. 서비스 게시기는 삭제 후 재등록 시에도 목록에 나타나지 않도록 `{"url":"https://...","kind":"service"}`를 보낸다. ID 접두사나 특정 서비스 이름으로 필터링하지 않는다. 기존 DB의 분류 열은 첫 인증된 레지스트리 요청에서 기존 DB 연결로 자동 추가한다. 새 설치는 `0003_device_kind.sql`을 포함한 마이그레이션을 적용한다. 자동 초기화 후 같은 ALTER를 다시 적용하지 않는다. 공개 중계·health·미인증 요청은 DB 구조를 변경하지 않는다.
+`PUT /v1/devices/<id>`에는 선택적으로 `kind`를 보낼 수 있다(`device` 또는 `service`). 기존 기기 게시기와 호환되도록 새 URL 전용 등록은 `device`이며, 기존 레코드를 URL만으로 갱신하면 저장된 분류를 보존한다. 서비스 게시기는 삭제 후 재등록 시에도 목록에 나타나지 않도록 `{"url":"https://...","kind":"service"}`를 보낸다. ID 접두사나 특정 서비스 이름으로 필터링하지 않는다. 기존 DB의 분류 열은 첫 인증된 레지스트리 요청에서 기존 DB 연결로 자동 추가한다. 새 설치는 `0003_device_kind.sql`을 포함한 마이그레이션을 적용한다. 자동 초기화 후 같은 ALTER를 다시 적용하지 않는다. health·미인증 요청은 DB 구조를 변경하지 않는다.
 
 ## 관리 페이지
 
@@ -117,48 +116,6 @@ npx wrangler dev                  # http://localhost:8787
 ```bash
 npx wrangler deploy
 ```
-
-### 인증 콜백 중계 설정 (0.4.1)
-
-`/go`는 HTTPS 요청만 받습니다. 운영자가 별도로 등록한 기기만 목적지 소유 증명을 확인한 후 이동합니다.
-주소를 갱신하는 `MZOK_TOKEN`만으로 인증 코드의 수신처를 바꿀 수 없도록 신뢰 설정을 분리합니다.
-
-Worker secret **`MZOK_RELAY_POLICIES`**에 기기 ID별 JSON을 저장합니다. 예시에는 실제 키를 넣지 않습니다.
-
-```json
-{"example-device":{"key":"<기기별 독립 무작위 ASCII 키 32~256자>","beaconPath":"/auth/relay-proof"}}
-```
-
-서비스에도 같은 증명 키를 비밀 설정으로 넣습니다. `MZOK_TOKEN`이나 SSO client secret을 재사용하지 않습니다.
-레지스트리에 등록된 주소는 `https://host` 형태의 정규형 origin이어야 합니다. 기존 HTTP·하위 경로 주소의 저장·조회는
-그대로 가능하지만 `/go`에서는 거절됩니다. 신뢰 설정은 D1이나 기존 PUT API로 수정할 수 없습니다.
-
-서비스는 `GET <현재 origin><beaconPath>?n=<32자리 소문자 hex nonce>`에 다음 응답을 제공합니다.
-
-```json
-{"mac":"<HMAC-SHA256 결과를 소문자 hex 64자리로 표현>"}
-```
-
-서명 원문은 UTF-8 **`nonce + "|" + canonical_origin`**, 키는 UTF-8입니다. origin에 마지막 `/`나 기본 포트를 붙이지 않습니다.
-서비스는 자신이 설정한 현재 공개 HTTPS origin을 서명해야 하며, 요청자가 보낸 Host·X-Forwarded-Host·origin을 그대로 믿으면 안 됩니다.
-nonce 형식을 검사하고 `Cache-Control: no-store`, `Content-Type: application/json`을 반환합니다.
-
-MZOK는 3초 제한·최대 1024바이트·HTTP 200 JSON만 허용하며 증명 요청의 리다이렉트를 따라가지 않습니다.
-증명 요청에는 로그인 `code/state`, 브라우저 Cookie, Authorization을 보내지 않습니다. 검증 성공 뒤에만
-원래 경로·쿼리로 302하며 모든 `/go` 응답은 `no-store`, `Referrer-Policy: no-referrer`를 사용합니다.
-설정이 없으면 503 `relay_unconfigured`, HTTPS 목적지 또는 증명에 문제가 있으면 502 `relay_unverified`이고
-어느 오류도 `Location`이나 인증 코드를 반환하지 않습니다. 터널이 로그인 도중 바뀌면 새 서비스 주소에서 다시 로그인합니다.
-
-운영자가 안전한 로컬 파일을 stdin으로 전달해 설정합니다. 파일·키를 git에 넣거나 터미널에 출력하지 않습니다.
-
-```bash
-pnpm exec wrangler secret put MZOK_RELAY_POLICIES < /secure/path/relay-policies.json
-pnpm exec wrangler deploy
-```
-
-새 서비스는 정책 데이터와 beacon만 추가하면 됩니다. 특정 서비스명·도메인을 Worker 코드에 넣지 않습니다.
-페이지·이미지·업무 API는 서비스에 직접 요청합니다. `/go` 진입/콜백 방문마다 Worker 1회, D1 읽기 1회,
-소유 증명 요청 1회만 추가됩니다. 업무 API base URL에 `/go`를 사용하지 않습니다.
 
 **토큰 바꾸기**: 새 값을 `__localfiles/.env` 에 적고 `npx wrangler secret put MZOK_TOKEN` 으로 같은 값을 넣은 뒤,
 보내는 쪽 설정도 바꾼다. 토큰이 하나라 새면 전부 새로 바꾼다.

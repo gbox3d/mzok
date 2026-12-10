@@ -3,17 +3,23 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { createHmac } from "node:crypto";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import worker from "../src/index.js";
 
 const TOKEN = "token-for-tests";
 const BASE = "http://localhost";
-const PROOF_KEY = "miniflare-device-proof-key-for-tests-only";
 let mf;
 let runtimeOptions;
+// Worker 의 바깥 요청은 workerd 의 출구로 가든 Node 의 전역 fetch 로 가든 이 가짜에 닿는다. 마지막 테스트가 0건인지 본다.
+const outbound = [];
+const fakeFetch = async (input) => {
+  outbound.push(String(input?.url ?? input));
+  return new Response(null, { status: 502 });
+};
+const nodeFetch = globalThis.fetch;
 
 before(async () => {
+  globalThis.fetch = fakeFetch;
   // scriptPath 하나만 주면 miniflare 는 import 한 다른 파일(help.js)을 싣지 않는다("No such module").
   // 배포는 wrangler 가 번들링하므로 상관없고, 여기서는 src/ 의 파일을 전부 모듈로 넘긴다 — index.js 가 먼저.
   const root = new URL("../", import.meta.url);
@@ -24,19 +30,8 @@ before(async () => {
     modules: names.map((n) => ({ type: "ESModule", path: fileURLToPath(new URL(`src/${n}`, root)) })),
     compatibilityDate: "2026-09-01",
     d1Databases: ["DB"],
-    bindings: {
-      MZOK_TOKEN: TOKEN,
-      MZOK_RELAY_POLICIES: JSON.stringify({ "go-proof": { key: PROOF_KEY, beaconPath: "/auth/relay-proof" } }),
-    },
-    outboundService: (request) => {
-      const url = new URL(request.url);
-      assert.equal(url.origin, "https://proved.example");
-      assert.equal(url.pathname, "/auth/relay-proof");
-      assert.deepEqual([...url.searchParams.keys()], ["n"]);
-      assert.equal(request.headers.has("authorization"), false);
-      const mac = createHmac("sha256", PROOF_KEY).update(`${url.searchParams.get("n")}|${url.origin}`).digest("hex");
-      return new Response(JSON.stringify({ mac }), { headers: { "content-type": "application/json" } });
-    },
+    bindings: { MZOK_TOKEN: TOKEN },
+    outboundService: fakeFetch,
   };
   mf = new Miniflare(convertV4MiniflareOptions(runtimeOptions));
   // 운영과 같은 마이그레이션 파일을 같은 순서로 적용한다 — 스키마를 테스트용으로 따로 두지 않는다.
@@ -55,7 +50,10 @@ before(async () => {
   }
 });
 
-after(() => mf?.dispose());
+after(async () => {
+  globalThis.fetch = nodeFetch;
+  await mf?.dispose();
+});
 
 async function call(method, path, { token = TOKEN, body, base = BASE } = {}) {
   const headers = {};
@@ -102,7 +100,7 @@ test("/api/help 는 토큰 없이 markdown 으로, 이 서버의 주소·버전�
   assert.ok(md.includes("`https://mzok.example.workers.dev`"), "주소는 요청마다 계산한다");
   const version = (await call("GET", "/v1/health", { token: null })).json.version;
   assert.ok(md.includes(`\`${version}\``));
-  for (const route of ["PUT /v1/devices/{id}", "GET /v1/devices", "GET /v1/devices/{id}", "DELETE /v1/devices/{id}", "GET /go/{id}", "GET /v1/health", "GET /api/help"]) {
+  for (const route of ["PUT /v1/devices/{id}", "GET /v1/devices", "GET /v1/devices/{id}", "DELETE /v1/devices/{id}", "GET /v1/health", "GET /api/help"]) {
     assert.ok(md.includes(route), `도움말에 ${route}`);
   }
   for (const code of ["bad_id", "bad_url", "bad_kind", "unauthorized", "https_required", "no_device", "not_found", "method_not_allowed", "internal"]) {
@@ -265,26 +263,42 @@ test("로컬이 아닌 http:// 는 토큰을 보기 전에 거절한다", async 
   assert.equal((await call("GET", "/v1/health", { base: "http://mzok.example.workers.dev" })).status, 200);
 });
 
-test("공개 중계는 HTTPS·기기별 신뢰 설정이 필요하다 — 없는 기기 404, 잘못된 id 400, POST 405", async () => {
-  await put("go-01", "https://abc.trycloudflare.com/");
-  const go = (u, init = {}) => mf.dispatchFetch(u, { redirect: "manual", ...init });
-  const cb = await go("https://mzok.example.workers.dev/go/go-01/omtide/auth/callback?code=abc&state=x%20y");
-  assert.equal(cb.status, 503);
-  assert.equal((await cb.json()).error, "relay_unconfigured");
-  assert.equal(cb.headers.get("location"), null);
-  assert.equal(cb.headers.get("cache-control"), "no-store");
-  assert.equal(cb.headers.get("referrer-policy"), "no-referrer");
-  const http = await go("http://mzok.example.workers.dev/go/go-01/x");
-  assert.equal(http.status, 403, "콜백의 code/state 도 HTTPS 로만 받는다");
-  const none = await go("https://mzok.example.workers.dev/go/no-such/x");
-  assert.equal(none.status, 404);
-  assert.equal((await none.json()).error, "no_device");
-  const bad = await go("https://mzok.example.workers.dev/go/bad%20id/x");
-  assert.equal(bad.status, 400);
-  assert.equal((await bad.json()).error, "bad_id");
-  const post = await go("https://mzok.example.workers.dev/go/go-01", { method: "POST" });
-  assert.equal(post.status, 405);
-  await call("DELETE", "/v1/devices/go-01");
+test("도움말은 /go 를 없앴다는 한 문장만 남기고 중계 설정·에러 코드는 말하지 않는다", async () => {
+  const md = await (await mf.dispatchFetch("https://mzok.example.workers.dev/api/help")).text();
+  const removal = "0.7.0 removed the public redirect /go/{id}; MZOK answers only the registry API below.";
+  assert.ok(md.includes(removal));
+  const rest = md.replace(removal, "");
+  // 고정 주소와 302 는 /go 가 하던 일이다 — 다른 말로 남거나 되살아나지 않게 같이 막는다.
+  for (const word of [/\/go\b/, /relay_/, /MZOK_RELAY_POLICIES/, /beacon/i, /fixed[\s-]+address/i, /\b302\b/]) assert.doesNotMatch(rest, word);
+});
+
+test("/go 는 여느 없는 경로다 — 메서드와 관계없이 토큰 없이 401, 토큰이 있으면 404, Location 은 없다", async () => {
+  for (const path of ["/go/x", "/go/x/a?b=1", "/go/"]) {
+    for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE"]) {
+      for (const [headers, status, error] of [
+        [{}, 401, "unauthorized"],
+        [{ authorization: `Bearer ${TOKEN}` }, 404, "not_found"],
+      ]) {
+        const label = `${method} ${path} ${headers.authorization ? "토큰" : "토큰 없음"}`;
+        const res = await mf.dispatchFetch(`https://mzok.example.workers.dev${path}`, { method, headers, redirect: "manual" });
+        assert.equal(res.status, status, label);
+        assert.equal(res.headers.get("location"), null, label);
+        const text = await res.text();
+        if (method !== "HEAD") assert.equal(JSON.parse(text).error, error, label);
+      }
+    }
+  }
+});
+
+test("Worker 모듈은 바깥으로 요청하지 않는다 — fetch( 는 요청을 받는 핸들러 정의뿐이고 중계 설정은 없다", async () => {
+  const dir = new URL("../src/", import.meta.url);
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith(".js"))) {
+    const source = await readFile(new URL(name, dir), "utf8");
+    // 주석의 fetch() 는 핸들러를 가리키는 말이라 뺀다. 핸들러 정의를 빼고 남은 fetch( 는 바깥 요청이다.
+    const code = source.replace(/^\s*\/\/.*$/gm, "").replace("async fetch(request, env) {", "");
+    assert.equal(code.includes("fetch("), false, `${name} 의 fetch( 호출`);
+    for (const word of [/MZOK_RELAY_POLICIES/, /relay/i, /beacon/i]) assert.doesNotMatch(source, word, name);
+  }
 });
 
 test("없는 경로 404, 안 받는 메서드 405", async () => {
@@ -295,22 +309,6 @@ test("없는 경로 404, 안 받는 메서드 405", async () => {
   assert.equal((await call("POST", "/v1/health")).status, 405);
 });
 
-test("실제 workerd·D1 은 기기와 숨긴 서비스 모두 소유 증명 뒤에만 원래 콜백으로 이동한다", async () => {
-  for (const kind of ["device", "service"]) {
-    await put("go-proof", "https://proved.example", kind);
-    assert.equal((await call("GET", "/v1/devices")).json.devices.some((d) => d.id === "go-proof"), kind === "device");
-    const res = await mf.dispatchFetch("https://mzok.example.workers.dev/go/go-proof/app/auth/callback?code=synthetic&state=x%20y", { redirect: "manual" });
-    assert.equal(res.status, 302);
-    assert.equal(res.headers.get("location"), "https://proved.example/app/auth/callback?code=synthetic&state=x%20y");
-    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
-  }
-  await put("go-proof", "http://proved.example");
-  const denied = await mf.dispatchFetch("https://mzok.example.workers.dev/go/go-proof/app/auth/callback?code=synthetic", { redirect: "manual" });
-  assert.equal(denied.status, 502);
-  assert.equal(denied.headers.get("location"), null);
-  await call("DELETE", "/v1/devices/go-proof");
-});
-
 test("0002 운영 스키마는 인증된 첫 목록 조회에서만 초기화되며 11개 기존 행과 동시 요청을 보존한다", async () => {
   const { instance, db } = await legacyRuntime();
   try {
@@ -319,7 +317,7 @@ test("0002 운영 스키마는 인증된 첫 목록 조회에서만 초기화되
       ["/v1/devices", {}, 401],
       ["/v1/health", {}, 200],
       ["/api/help", {}, 200],
-      ["/go/missing", {}, 404],
+      ["/go/missing", {}, 401],
       ["/v1/unknown", { authorization: `Bearer ${TOKEN}` }, 404],
     ]) {
       assert.equal((await instance.dispatchFetch(BASE + path, { headers })).status, status);
@@ -398,4 +396,8 @@ test("동시 isolate 의 중복 열 오류만 실제 열을 다시 확인한 뒤
       assert.ok(checks > priorChecks, "실패한 promise 를 캐시하지 않는다");
     }
   }
+});
+
+test("이 파일의 어느 경로도 바깥으로 요청하지 않았다 — 가짜 fetch 는 한 번도 불리지 않는다", () => {
+  assert.deepEqual(outbound, []);
 });
