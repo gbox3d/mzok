@@ -1,4 +1,0 @@
-# Publish the two root pages. Their HTML sources live in webui/.
-theme: null
-exclude: ["*"]
-include: [index.html, how-it-works.html]

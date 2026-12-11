@@ -32,7 +32,7 @@ pnpm exec wrangler dev --ip 127.0.0.1
 
 관리 화면은 `webui/index.html`, 설명 페이지는 `webui/how-it-works.html`에서 편집한다. 관리 화면을 수정할 때는 `PAGE_VERSION`도 갱신한다. `main` 반영 후 두 공개 URL에서 배포 결과를 확인한다. 공개 도메인을 옮기면 Worker의 `PAGE_ORIGIN`을 새 출처에 맞추고 CORS 테스트를 실행한다. [관리 화면](https://gbox3d.github.io/mzok/) · [설명 페이지](https://gbox3d.github.io/mzok/how-it-works.html)
 
-GitHub의 **Settings → Pages**에서 **Deploy from a branch**, `main`, `/(root)`를 선택한다. 루트의 HTML 두 파일은 Jekyll 빌드 때 `webui/`의 원본을 읽는다. 공개 페이지를 추가할 때는 같은 방식으로 루트 진입 파일을 만들고 `_config.yml`의 `include`에 등록한다.
+GitHub의 **Settings → Pages → Source**에서 **GitHub Actions**를 선택한다. [Pages 워크플로](.github/workflows/pages.yml)는 `main`에서 `webui/`가 바뀌면 폴더 내용을 사이트 루트에 게시한다. 수동 배포는 **Actions → Deploy webui to Pages → Run workflow**에서 `main`을 선택한다.
 
 ## Cloudflare 배포
 
