@@ -1252,7 +1252,7 @@ RETURNING *</pre>
       <p class="key">API 는 <code>wrangler deploy</code>, 관리 페이지는 <code>git push</code> 로 올립니다.</p>
       <figure class="panel">
         <div class="scroll">
-          <svg class="dg" viewBox="0 0 960 236" role="img" aria-label="API 는 코드 수정, pnpm test, wrangler deploy 를 거쳐 몇 초 만에 Cloudflare 에 반영된다. 관리 페이지는 docs/index.html 수정, git push, Pages 빌드를 거쳐 gbox3d.github.io/mzok 에 반영된다.">
+          <svg class="dg" viewBox="0 0 960 236" role="img" aria-label="API 는 코드 수정, pnpm test, wrangler deploy 를 거쳐 몇 초 만에 Cloudflare 에 반영된다. 관리 페이지는 webui/index.html 수정, git push, Pages 배포를 거쳐 gbox3d.github.io/mzok 에 반영된다.">
             <defs>
               <marker id="ka-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="am"/></marker>
             </defs>
@@ -1275,14 +1275,14 @@ RETURNING *</pre>
 
             <text class="b" x="16" y="146">관리 페이지를 바꿀 때</text>
             <rect class="box2" x="16" y="158" width="208" height="64" rx="8"/>
-            <text class="b mono" x="32" y="184">docs/index.html</text>
+            <text class="b mono" x="32" y="184">webui/index.html</text>
             <text class="m" x="32" y="204">관리 페이지 수정</text>
             <rect class="box2" x="256" y="158" width="208" height="64" rx="8"/>
             <text class="b mono" x="272" y="184">git push</text>
             <text class="m" x="272" y="204">github.com/gbox3d/mzok</text>
             <rect class="box2" x="496" y="158" width="208" height="64" rx="8"/>
-            <text class="b" x="512" y="184">Pages 빌드</text>
-            <text class="m" x="512" y="204">실측 1분 안쪽</text>
+            <text class="b" x="512" y="184">Pages 배포</text>
+            <text class="m" x="512" y="204">webui/ 게시</text>
             <rect class="key" x="736" y="158" width="208" height="64" rx="8"/>
             <text class="b mono" x="752" y="184">gbox3d.github.io/mzok</text>
             <text class="m" x="752" y="204">브라우저는 최대 10분 옛 파일</text>
@@ -1301,8 +1301,8 @@ RETURNING *</pre>
 │   ├── migrations/          <span class="c">D1 스키마 0001 → 0002</span>
 │   ├── test/api.test.mjs    <span class="c">테스트 11개 (로컬 workerd + 로컬 D1)</span>
 │   └── wrangler.jsonc       <span class="c">Worker 이름, D1 연결</span>
-├── docs/index.html          <span class="c">관리 페이지 (GitHub Pages)</span>
-├── docs/how-it-works.html    <span class="c">이 문서 (구조와 동작 원리)</span>
+├── webui/index.html          <span class="c">관리 페이지 (GitHub Pages)</span>
+├── webui/how-it-works.html    <span class="c">이 문서 (구조와 동작 원리)</span>
 ├── readme.md
 ├── __localfiles/            <span class="loc">이 PC 에만</span> <span class="c">.env(주소·토큰), test.http</span>
 └── _forAI/                  <span class="loc">이 PC 에만</span> <span class="c">AI 작업 메모 (실제 장비 주소가 있어 올리지 않음)</span></pre>

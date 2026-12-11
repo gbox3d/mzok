@@ -2,7 +2,7 @@
 //
 // 토큰은 하나다(Worker secret MZOK_TOKEN) — 읽기·쓰기 모두. health 와 help(/api/help)만 토큰 없이 답한다.
 // 언제 무엇을 보낼지는 보내는 쪽(바로터널 등)이 정한다. 여기는 저장만 한다.
-// 관리 페이지는 GitHub Pages(docs/)에 있고, 브라우저가 부를 수 있게 그 출처 하나에만 CORS 를 연다.
+// 관리 페이지는 GitHub Pages(webui/)에 있고, 브라우저가 부를 수 있게 그 출처 하나에만 CORS 를 연다.
 
 import { helpText } from "./help.js";
 

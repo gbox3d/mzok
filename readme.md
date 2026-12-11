@@ -3,7 +3,7 @@
 기기 ID와 터널 주소를 연결하는 포털 서비스다. API와 DB는 Cloudflare Workers·D1에서,
 관리 화면은 GitHub Pages에서 실행한다.
 
-설치부터 재배포·백업·복구까지는 [운영 및 재현 가이드](docs/operations.md)를 따른다.
+개발·배포·백업·복구 절차는 [에이전트 지침](AGENTS.md)에 있다.
 접속 정보 예제는 [deploy/mzok.env.example](deploy/mzok.env.example)에 있다.
 `baro-tunnel-auto`는 이 API에 주소를 등록하는 외부 클라이언트의 PM2 이름이다.
 
@@ -23,7 +23,7 @@ MZOK 는 기기 주소록이다 — 기기 ID 하나가 그 기기의 현재 터
 ## 어디서 도는가
 
 - 주소: `__localfiles/.env` 의 `MZOK_URL` — 공개 저장소라 여기 적지 않는다. Cloudflare Workers(무료) + D1. 2026-09-23 배포.
-- 구조와 동작 원리(그림·시뮬레이터): [docs/how-it-works.html](docs/how-it-works.html) —
+- 구조와 동작 원리(그림·시뮬레이터): [webui/how-it-works.html](webui/how-it-works.html) —
   브라우저로는 https://gbox3d.github.io/mzok/how-it-works.html
 - 무료 플랜은 하루 요청 10만(계정 단위, 09:00 KST 에 초기화). 같은 계정의 다른 Worker 사용량도 합산되므로 업무 트래픽을 중계하지 않는다.
 - 결정 근거와 탈락한 후보는 로컬의 `_forAI/memo.md`(실제 장비 주소가 있어 저장소에는 올리지 않는다).
@@ -65,7 +65,7 @@ curl "$B/v1/devices" -H "Authorization: Bearer $T"
 
 ## 관리 페이지
 
-**https://gbox3d.github.io/mzok/** — GitHub Pages(`docs/index.html`, 정적 파일 하나). 서버 주소와 토큰을 넣으면
+**https://gbox3d.github.io/mzok/** — GitHub Pages(`webui/index.html`, 정적 파일 하나). 서버 주소와 토큰을 넣으면
 기기 목록을 보여 주고, 줄을 누르면 상세(주소 전체·갱신 시각), 오른쪽 **바로가기**로 그 터널 주소를 새 탭에 연다.
 
 - 다른 출처에서 REST 를 부르는 실사용 시험을 겸한다 — Worker 는 `https://gbox3d.github.io` 한 출처에만 CORS 를 연다.
@@ -76,8 +76,8 @@ curl "$B/v1/devices" -H "Authorization: Bearer $T"
   모두 지운다.
 - 대가: `gbox3d.github.io` 아래의 다른 Pages 와 `localStorage` 를 같이 쓰므로, 그 페이지들의 스크립트도 토큰을 읽을 수 있다.
   공용 PC 에서는 쓰고 나서 로그아웃하고, 샜다고 의심되면 토큰을 바꾼다.
-- 배포: `main` 브랜치의 `docs/` 가 그대로 Pages 로 나간다(push 하면 끝).
-- 버전: 머리글의 `v<번호> · <배포 시각>`. 번호는 페이지를 고칠 때 `docs/index.html` 의 `PAGE_VERSION` 을 손으로 올린다.
+- 공개 페이지는 `webui/`에서 수정한다. `main`에 push하면 GitHub Pages가 두 HTML 파일을 기존 주소에 배포한다.
+- 버전: 머리글의 `v<번호> · <배포 시각>`. 번호는 페이지를 고칠 때 `webui/index.html` 의 `PAGE_VERSION` 을 손으로 올린다.
   배포 시각은 저절로 나온다 — Pages 는 배포할 때마다 모든 파일의 `Last-Modified` 를 그 시각으로 바꾼다.
   Pages 응답은 `Cache-Control: max-age=600` 이라 배포 직후 10분 안에는 옛 페이지가 보일 수 있다. 시각이 옛것이면 Ctrl+F5.
 
@@ -91,8 +91,9 @@ mzok/
 │   ├── migrations/           D1 스키마 (0001 → 0002 에서 단순화)
 │   ├── test/api.test.mjs     로컬 workerd + 로컬 D1 (node:test)
 │   └── wrangler.jsonc
-├── docs/index.html           관리 페이지 (GitHub Pages)
-├── docs/how-it-works.html    구조와 동작 원리 문서
+├── webui/index.html          관리 페이지 (GitHub Pages)
+├── webui/how-it-works.html   공개 설명 페이지
+├── AGENTS.md                 개발·운영·복구 지침
 ├── __localfiles/             (git 밖) .env · test.http
 └── _forAI/                   (git 밖) AI 작업 메모
 ```
