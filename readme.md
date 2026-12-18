@@ -77,9 +77,8 @@ curl "$B/v1/devices" -H "Authorization: Bearer $T"
 - 대가: `gbox3d.github.io` 아래의 다른 Pages 와 `localStorage` 를 같이 쓰므로, 그 페이지들의 스크립트도 토큰을 읽을 수 있다.
   공용 PC 에서는 쓰고 나서 로그아웃하고, 샜다고 의심되면 토큰을 바꾼다.
 - 공개 페이지는 `webui/`에서 수정한다. `main`에 push하면 GitHub Actions가 QR 라이브러리를 준비하고 `webui/`를 Pages에 배포한다.
-- 버전: 머리글의 `v<번호> · <배포 시각>`. 번호는 페이지를 고칠 때 `webui/index.html` 의 `PAGE_VERSION` 을 손으로 올린다.
-  배포 시각은 저절로 나온다 — Pages 는 배포할 때마다 모든 파일의 `Last-Modified` 를 그 시각으로 바꾼다.
-  Pages 응답은 `Cache-Control: max-age=600` 이라 배포 직후 10분 안에는 옛 페이지가 보일 수 있다. 시각이 옛것이면 Ctrl+F5.
+- 머리글에는 관리 화면 버전만 표시한다. 화면을 수정할 때는 `webui/index.html`의 `PAGE_VERSION`을 올린다.
+  배포 직후에도 이전 버전이 보이면 Ctrl+F5로 새로고침한다.
 
 ### 로그인 QR로 두 항목 입력하기
 

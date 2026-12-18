@@ -13,93 +13,173 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f5f6f8; --card: #fff; --fg: #1b1f24; --muted: #697386; --line: #e3e6eb;
-    --accent: #2458d6; --bad: #c0362c; --code: #eef1f5;
+    --bg: #fff; --fg: #18212f; --muted: #5d687a; --line: #e1e6ec; --soft: #f4f7fa;
+    --accent: #1856bd; --primary-fg: #fff; --bad: #b4302a;
+    --gutter: clamp(14px, 4vw, 36px);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1115; --card: #171a21; --fg: #e6e8eb; --muted: #8b93a1; --line: #272c36;
-      --accent: #7aa7ff; --bad: #ff7b72; --code: #20242d;
+      --bg: #11151b; --fg: #e7ecf3; --muted: #a0adbf; --line: #2c3542; --soft: #1b222d;
+      --accent: #8ab4ff; --primary-fg: #0d203c; --bad: #ff938b;
     }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; } /* form 의 display: grid 가 hidden 을 이기지 못하게 */
   body { margin: 0; background: var(--bg); color: var(--fg);
          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
-  header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-  h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  main { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  .wrap { width: min(940px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  header { flex: none; position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar, .brand, .tools { display: flex; align-items: center; white-space: nowrap; }
+  .bar { min-height: 68px; justify-content: space-between; }
+  .brand { gap: 9px; align-items: baseline; }
+  h1 { margin: 0; font-size: 1.32rem; font-weight: 800; letter-spacing: -.035em; }
   .muted { color: var(--muted); }
-  .ver { font-size: 13px; }
-  .spacer { flex: 1; }
+  #ver { font-size: .75rem; font-variant-numeric: tabular-nums; }
+  .tools { gap: 4px; margin-right: -10px; }
+  .tools button { font-size: .875rem; border: none; min-height: 38px; padding: 0 10px; }
+  .tools button:hover { background: var(--soft); }
+  #logout { color: var(--muted); }
+  .icon { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor;
+          stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button, input { font: inherit; }
-  button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
-           background: var(--card); color: var(--fg); cursor: pointer; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+           padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+           background: var(--bg); color: var(--fg); font-weight: 500; cursor: pointer; }
   button:hover { border-color: var(--accent); }
-  .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #msg { color: var(--bad); margin: 0 0 12px; }
+  button:active { opacity: .7; }
+  button:disabled { cursor: wait; opacity: .6; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--primary-fg); }
+  #msg { color: var(--bad); margin-block: 12px 0; overflow-wrap: anywhere; max-height: 20dvh; overflow: auto; }
   #msg:empty { display: none; }
-  form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 12px; align-items: center;
-         background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  form input { width: 100%; padding: 7px 10px; border: 1px solid var(--line);
-               border-radius: 6px; background: var(--bg); color: var(--fg); }
+  #msg:has(+ form:not([hidden])) { max-width: 420px; }
+  #msg:not(:empty) + form { margin-top: 18px; }
+  form { flex: none; display: grid; gap: 7px; width: min(420px, 100% - 2 * var(--gutter));
+         margin: clamp(20px, 9vh, 86px) auto 24px; }
+  form label { font-size: .875rem; font-weight: 600; }
+  form input { min-width: 0; width: 100%; font-size: 1rem; padding: 10px 12px; border: 1px solid var(--line);
+               border-radius: 6px; background: var(--bg); color: var(--fg); margin-bottom: 10px; }
+  form input::placeholder { color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  form .actions, #scan-result { grid-column: 2; }
-  #scan-result { color: var(--accent); margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-  .actions button { min-height: 42px; }
-  form .primary { padding-inline: 22px; }
+  form .actions button { flex: 1; white-space: nowrap; }
+  #scan-result { color: var(--accent); margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+  .actions button { min-height: 44px; }
   dialog { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--line);
-           border-radius: 14px; background: var(--card); color: var(--fg); }
+           border-radius: 12px; background: var(--bg); color: var(--fg); }
   dialog::backdrop { background: rgb(12 20 36 / 56%); }
   .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .dialog-head h2 { margin: 0; font-size: 19px; }
   .close { font-size: 24px; border: none; padding: 0; width: 40px; height: 40px; }
-  .close:hover { background: var(--bg); }
+  .close:hover { background: var(--soft); }
   dialog p { margin: 12px 0; }
   dialog .muted { font-size: 14px; margin-bottom: 0; }
   #preview { display: block; width: 100%; max-height: 42dvh; background: #111; border-radius: 8px; }
   #login-code { display: block; width: min(100%, 42dvh); margin: 12px auto; image-rendering: pixelated; }
-  @media (max-width: 520px) {
-    form { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    form input { font-size: 16px; margin-bottom: 8px; }
-    form .actions, #scan-result { grid-column: 1; }
-    form .actions button { flex: 1; }
-    header .spacer { display: none; }
-    .ver { flex-basis: 100%; }
-  }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start;
-       background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-       padding: 10px 12px; margin-bottom: 8px; }
-  summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+
+  /* 화면 높이에서 머리글과 하단 링크가 차지한 공간을 빼고 기기 목록만 스크롤한다. */
+  #list { --action-width: 7rem; --indent: 26px; --row-height: 3.5rem;
+          flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .columns, summary { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 5.5rem;
+                      align-items: center; gap: 16px; padding-left: var(--indent); }
+  .columns { padding-right: var(--action-width); min-height: 54px; border-bottom: 1px solid var(--line);
+             font-size: .8125rem; color: var(--muted); }
+  #summary { margin: 0; color: var(--fg); font-weight: 600; font-size: .9375rem; }
+  #devices:empty, #devices:not(:empty) + .empty { display: none; }
+  .empty { margin: auto; padding: 12px; text-align: center; }
+  .age { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #devices { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+             list-style: none; margin: 0; padding: 0; }
+  #devices :focus-visible, #devices:focus-visible { outline-offset: -2px; }
+  li { position: relative; border-bottom: 1px solid var(--line); }
+  li:has(details[open]) { background: var(--soft); }
+  summary { position: relative; min-height: var(--row-height); margin-right: var(--action-width);
+            cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; width: 6px; height: 6px; position: absolute; left: 7px;
+                    border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  details[open] summary::before { transform: rotate(135deg); }
+  summary .id, .host, #server { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   summary .id { font-weight: 600; }
-  summary .host { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  summary .age { margin-left: auto; color: var(--muted); white-space: nowrap; font-size: 13px; }
-  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 12px 0 4px; }
+  summary .host { color: var(--muted); font-size: .875rem; }
+  summary .age { color: var(--muted); font-size: .8125rem; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px;
+       font-size: .875rem; margin: 0; padding: 0 14px 18px var(--indent); }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
-  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  a.go { text-decoration: none; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 6px;
-         color: var(--accent); white-space: nowrap; font-size: 14px; }
-  a.go:hover { background: var(--accent); color: #fff; }
-  .copy { padding: 1px 8px; font-size: 12px; margin-left: 6px; }
-  footer { margin-top: 32px; font-size: 13px; overflow-wrap: anywhere; }
-  footer a { color: inherit; }
+  code { font-size: .8125rem; }
+  .copy { padding: 3px 8px; font-size: .8125rem; margin-left: 6px; }
+  a.go { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 5px;
+         min-height: var(--row-height); padding-inline: 10px; color: var(--accent);
+         text-decoration: none; font-size: .875rem; font-weight: 500; }
+  a.go .icon { width: 15px; height: 15px; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+           min-height: 48px; border-top: 1px solid var(--line); font-size: .8125rem; }
+  footer a { flex: none; color: inherit; text-underline-offset: 3px; }
+  @media (hover: hover) {
+    li:hover { background: var(--soft); }
+    summary:hover::before { border-color: var(--accent); }
+  }
+  @media (pointer: coarse) {
+    .tools button { min-height: 44px; }
+  }
+  @media (max-width: 42em) {
+    .bar { min-height: 58px; }
+    #list { --action-width: 5.75rem; --indent: 20px; --row-height: 4.25rem; }
+    .columns, summary { grid-template-columns: minmax(0, 1fr) max-content; column-gap: 8px; }
+    .columns { min-height: 44px; }
+    .columns .host { display: none; }
+    summary { grid-template-rows: auto auto; align-content: center; row-gap: 2px; }
+    summary::before { left: 4px; }
+    summary .host { grid-row: 2; grid-column: 1 / -1; font-size: .8125rem; }
+    a.go { font-size: .8125rem; padding: 0 4px; }
+    dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    dd + dt { margin-top: 8px; }
+  }
+  @media (max-width: 32em) {
+    h1 { font-size: 1.125rem; }
+    .brand { gap: 6px; }
+    .tools { margin-right: -6px; gap: 0; }
+    .tools button { font-size: .8125rem; padding: 0 7px; min-width: 44px; min-height: 44px; }
+    .tools .icon { display: none; }
+  }
+  @media (max-width: 22em) {
+    .tools span { display: none; }
+    .tools .icon { display: block; width: 19px; height: 19px; }
+  }
+  @media (max-height: 28em) {
+    .bar { min-height: 48px; }
+    .columns, footer { min-height: 36px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>MZOK</h1>
-    <span class="muted">기기 ID → 터널 주소</span>
-    <span id="ver" class="muted ver" title="관리 페이지 버전 · GitHub Pages 배포 시각"></span>
-    <span class="spacer"></span>
-    <button id="share-qr" type="button" aria-haspopup="dialog" hidden>로그인 QR</button>
-    <button id="refresh" type="button" hidden>새로고침</button>
-    <button id="logout" type="button" title="이 브라우저에 저장한 서버 주소와 토큰을 지웁니다" hidden>로그아웃</button>
+    <div class="bar wrap">
+      <div class="brand"><h1>MZOK</h1><span id="ver" class="muted"></span></div>
+      <div class="tools">
+        <button id="share-qr" type="button" aria-label="로그인 QR" title="로그인 QR" aria-haspopup="dialog" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM21 15v3m-6 3h2m4 0h.01"/>
+          </svg><span>로그인 QR</span>
+        </button>
+        <button id="refresh" type="button" aria-label="새로고침" title="새로고침" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10a8.2 8.2 0 1 0 0 5M20 4v6h-6"/>
+          </svg><span>새로고침</span>
+        </button>
+        <button id="logout" type="button" aria-label="로그아웃" title="로그아웃하고 저장한 서버 주소와 토큰 지우기" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M10 12h11m-5-5 5 5-5 5"/>
+          </svg><span>로그아웃</span>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <p id="msg" role="alert"></p>
+  <p id="msg" class="wrap" role="alert"></p>
 
   <form id="login" hidden>
     <label for="base">서버 주소</label>
@@ -113,12 +193,17 @@
     </div>
   </form>
 
-  <section id="list" hidden>
-    <p id="summary" class="muted"></p>
-    <ul id="devices"></ul>
+  <section id="list" class="wrap" aria-labelledby="summary" hidden>
+    <div class="columns">
+      <h2 id="summary" aria-live="polite"></h2>
+      <span class="host">터널 주소</span>
+      <span class="age">마지막 갱신</span>
+    </div>
+    <ul id="devices" tabindex="0" aria-label="기기 목록"></ul>
+    <p class="empty muted">등록된 기기가 없습니다.</p>
   </section>
 
-  <footer id="foot" class="muted" hidden><span id="server"></span> ·
+  <footer id="foot" class="wrap muted" hidden><span id="server"></span>
     <a id="help" target="_blank" rel="noopener noreferrer">API 설명서</a></footer>
 </main>
 
@@ -158,14 +243,14 @@
         <dt>UTC</dt><dd><code class="iso"></code></dd>
       </dl>
     </details>
-    <a class="go" target="_blank" rel="noopener noreferrer">바로가기 ↗</a>
+    <a class="go" target="_blank" rel="noopener noreferrer">바로가기
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+    </a>
   </li>
 </template>
 
 <script>
-// 페이지를 고치면 올린다. 배포 시각은 적지 않는다 — GitHub Pages 가 배포할 때마다 모든 파일의 Last-Modified 를
-// 그 시각으로 바꾸므로 document.lastModified 로 읽는다(캐시된 옛 페이지면 옛 시각이 보인다).
-const PAGE_VERSION = "0.4.0";
+const PAGE_VERSION = "0.4.1";
 
 // 서버 주소와 토큰은 이 브라우저(localStorage)에만 둔다 — 이 페이지와 저장소에는 둘 다 적지 않는다.
 // 탭을 닫아도 다시 입력하지 않게 토큰도 남긴다(2026-10-05). 대가: gbox3d.github.io 아래의 Pages 는 모두
@@ -215,6 +300,7 @@ function validDevice(device) {
 async function load(base, token) {
   const id = ++requestId;
   $("scan-qr").disabled = true;
+  $("refresh").disabled = true;
   $("scan-result").hidden = true;
   let res, body = null;
   try {
@@ -227,6 +313,7 @@ async function load(base, token) {
   }
   if (id !== requestId) return;
   $("scan-qr").disabled = false;
+  $("refresh").disabled = false;
   if (res?.status === 401) {
     session = null;
     store.clear("token");
@@ -248,9 +335,7 @@ async function load(base, token) {
 }
 
 function render(devices) {
-  $("summary").textContent = devices.length
-    ? `기기 ${devices.length}대 · ${new Date().toLocaleTimeString("ko-KR")} 에 불러옴 · 줄을 누르면 상세`
-    : "등록된 기기가 없습니다. PUT /v1/devices/<id> 로 넣으면 여기에 나옵니다.";
+  $("summary").textContent = `기기 ${devices.length}대`;
   $("devices").replaceChildren(...devices.map((d) => {
     const li = $("row").content.firstElementChild.cloneNode(true);
     const q = (sel) => li.querySelector(sel);
@@ -262,6 +347,7 @@ function render(devices) {
     q(".when").textContent = `${new Date(d.updatedAt).toLocaleString("ko-KR")} (${ago(d.updatedAt)})`;
     q(".iso").textContent = d.updatedAt;
     q(".go").href = d.url;
+    q(".go").setAttribute("aria-label", `${d.id} 바로가기`);
     q(".copy").onclick = async (e) => {
       try {
         await navigator.clipboard.writeText(d.url);
@@ -301,8 +387,7 @@ $("logout").onclick = () => {
   show(false, "로그아웃했습니다. 이 브라우저에 저장한 서버 주소와 토큰을 지웠습니다.");
 };
 
-$("ver").textContent = `v${PAGE_VERSION} · ${new Date(document.lastModified)
-  .toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })} 배포`;
+$("ver").textContent = `v${PAGE_VERSION}`;
 $("base").value = store.get("base") ?? "";
 const saved = store.get("token");
 $("base").value && saved ? load($("base").value, saved) : show(false);
