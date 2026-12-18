@@ -3,8 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "pnpm -r test",
+    "prepare": "node scripts/prepare-webui.mjs",
+    "qr": "node scripts/login-qr.mjs",
+    "test": "node --test test/login-qr.test.mjs && pnpm -r test",
     "dev": "pnpm --filter @mzok/worker dev"
   },
-  "packageManager": "pnpm@11.1.0"
+  "packageManager": "pnpm@11.1.0",
+  "devDependencies": {
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
+  }
 }

@@ -65,7 +65,7 @@ curl "$B/v1/devices" -H "Authorization: Bearer $T"
 
 ## 관리 페이지
 
-**https://gbox3d.github.io/mzok/** — GitHub Pages(`webui/index.html`, 정적 파일 하나). 서버 주소와 토큰을 넣으면
+**https://gbox3d.github.io/mzok/** — GitHub Pages에서 제공한다. 서버 주소와 토큰을 넣으면
 기기 목록을 보여 주고, 줄을 누르면 상세(주소 전체·갱신 시각), 오른쪽 **바로가기**로 그 터널 주소를 새 탭에 연다.
 
 - 다른 출처에서 REST 를 부르는 실사용 시험을 겸한다 — Worker 는 `https://gbox3d.github.io` 한 출처에만 CORS 를 연다.
@@ -76,10 +76,19 @@ curl "$B/v1/devices" -H "Authorization: Bearer $T"
   모두 지운다.
 - 대가: `gbox3d.github.io` 아래의 다른 Pages 와 `localStorage` 를 같이 쓰므로, 그 페이지들의 스크립트도 토큰을 읽을 수 있다.
   공용 PC 에서는 쓰고 나서 로그아웃하고, 샜다고 의심되면 토큰을 바꾼다.
-- 공개 페이지는 `webui/`에서 수정한다. `main`에 push하면 GitHub Pages가 두 HTML 파일을 기존 주소에 배포한다.
+- 공개 페이지는 `webui/`에서 수정한다. `main`에 push하면 GitHub Actions가 QR 라이브러리를 준비하고 `webui/`를 Pages에 배포한다.
 - 버전: 머리글의 `v<번호> · <배포 시각>`. 번호는 페이지를 고칠 때 `webui/index.html` 의 `PAGE_VERSION` 을 손으로 올린다.
   배포 시각은 저절로 나온다 — Pages 는 배포할 때마다 모든 파일의 `Last-Modified` 를 그 시각으로 바꾼다.
   Pages 응답은 `Cache-Control: max-age=600` 이라 배포 직후 10분 안에는 옛 페이지가 보일 수 있다. 시각이 옛것이면 Ctrl+F5.
+
+### 로그인 QR로 두 항목 입력하기
+
+1. 로그인된 기기에서 **로그인 QR**을 누른다. 처음이라면 저장소 루트에서 `pnpm install --frozen-lockfile` 후 `pnpm qr`을 실행한다. 기본 입력은 `deploy/mzok.env`이며, 다른 파일은 `pnpm qr __localfiles/.env`처럼 지정한다.
+2. 새 기기의 관리 화면에서 **QR 스캔**을 눌러 코드를 비춘다. 같은 기기에 파일이 있으면 **QR 이미지 선택**으로 `__localfiles/mzok-login.gif`를 연다.
+3. 서버 주소와 토큰이 함께 채워진다. 주소를 살펴보고 **확인**을 누르면 기기 목록을 조회한다.
+
+QR에는 `MZOK_URL=...`과 `MZOK_TOKEN=...` 두 줄이 들어간다. 생성과 판독은 각 기기에서 처리한다.
+이미지를 가진 사람은 관리 권한을 사용할 수 있으므로 토큰과 같은 수준으로 보관한다.
 
 ## 구조
 

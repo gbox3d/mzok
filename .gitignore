@@ -5,3 +5,4 @@ __localfiles/
 _forAI/
 .env
 /deploy/mzok.env
+/webui/vendor/

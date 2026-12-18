@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <!-- 토큰을 다루는 페이지다. GitHub Pages 는 응답 헤더를 못 붙이니 여기서 건다: https 말고는 어디로도 연결하지 못한다. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https:; img-src data:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https:; img-src data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
 <title>MZOK</title>
 <link rel="icon" href="data:,">
 <style>
@@ -37,12 +37,36 @@
            background: var(--card); color: var(--fg); cursor: pointer; }
   button:hover { border-color: var(--accent); }
   .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #msg { color: var(--bad); min-height: 1.5em; margin: 0 0 12px; }
+  #msg { color: var(--bad); margin: 0 0 12px; }
+  #msg:empty { display: none; }
   form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 12px; align-items: center;
          background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
   form input { width: 100%; padding: 7px 10px; border: 1px solid var(--line);
                border-radius: 6px; background: var(--bg); color: var(--fg); }
-  form button { grid-column: 2; justify-self: start; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  form .actions, #scan-result { grid-column: 2; }
+  #scan-result { color: var(--accent); margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .actions button { min-height: 42px; }
+  form .primary { padding-inline: 22px; }
+  dialog { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--line);
+           border-radius: 14px; background: var(--card); color: var(--fg); }
+  dialog::backdrop { background: rgb(12 20 36 / 56%); }
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dialog-head h2 { margin: 0; font-size: 19px; }
+  .close { font-size: 24px; border: none; padding: 0; width: 40px; height: 40px; }
+  .close:hover { background: var(--bg); }
+  dialog p { margin: 12px 0; }
+  dialog .muted { font-size: 14px; margin-bottom: 0; }
+  #preview { display: block; width: 100%; max-height: 42dvh; background: #111; border-radius: 8px; }
+  #login-code { display: block; width: min(100%, 42dvh); margin: 12px auto; image-rendering: pixelated; }
+  @media (max-width: 520px) {
+    form { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    form input { font-size: 16px; margin-bottom: 8px; }
+    form .actions, #scan-result { grid-column: 1; }
+    form .actions button { flex: 1; }
+    header .spacer { display: none; }
+    .ver { flex-basis: 100%; }
+  }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start;
        background: var(--card); border: 1px solid var(--line); border-radius: 10px;
@@ -70,6 +94,7 @@
     <span class="muted">기기 ID → 터널 주소</span>
     <span id="ver" class="muted ver" title="관리 페이지 버전 · GitHub Pages 배포 시각"></span>
     <span class="spacer"></span>
+    <button id="share-qr" type="button" aria-haspopup="dialog" hidden>로그인 QR</button>
     <button id="refresh" type="button" hidden>새로고침</button>
     <button id="logout" type="button" title="이 브라우저에 저장한 서버 주소와 토큰을 지웁니다" hidden>로그아웃</button>
   </header>
@@ -81,7 +106,11 @@
     <input id="base" type="url" placeholder="https://….workers.dev" autocomplete="url" required>
     <label for="token">토큰</label>
     <input id="token" type="password" autocomplete="current-password" required>
-    <button class="primary">확인</button>
+    <p id="scan-result" role="status" hidden></p>
+    <div class="actions">
+      <button type="submit" class="primary">확인</button>
+      <button type="button" id="scan-qr" aria-haspopup="dialog">QR 스캔</button>
+    </div>
   </form>
 
   <section id="list" hidden>
@@ -92,6 +121,31 @@
   <footer id="foot" class="muted" hidden><span id="server"></span> ·
     <a id="help" target="_blank" rel="noopener noreferrer">API 설명서</a></footer>
 </main>
+
+<dialog id="scanner" aria-labelledby="scan-title">
+  <div class="dialog-head">
+    <h2 id="scan-title">MZOK 로그인 QR 스캔</h2>
+    <button type="button" class="close" aria-label="닫기">×</button>
+  </div>
+  <video id="preview" aria-label="카메라 미리보기" muted playsinline hidden></video>
+  <p id="scan-status" role="status"></p>
+  <div class="actions">
+    <button type="button" id="camera" hidden>카메라 다시 열기</button>
+    <button type="button" id="choose-image">QR 이미지 선택</button>
+    <input id="qr-file" type="file" accept="image/*" hidden>
+  </div>
+  <p class="muted">다른 기기에서 로그인한 뒤 ‘로그인 QR’을 눌러 코드를 띄우세요.</p>
+</dialog>
+
+<dialog id="sharing" aria-labelledby="share-title">
+  <div class="dialog-head">
+    <h2 id="share-title">다른 기기에서 로그인</h2>
+    <button type="button" class="close" aria-label="닫기">×</button>
+  </div>
+  <p>다른 기기의 MZOK에서 ‘QR 스캔’을 누르세요.</p>
+  <img id="login-code" alt="서버 주소와 토큰이 담긴 MZOK 로그인 QR">
+  <p class="muted">이 QR에는 관리 토큰이 들어 있습니다. 다른 사람에게 보이지 않도록 주의하세요.</p>
+</dialog>
 
 <template id="row">
   <li>
@@ -111,7 +165,7 @@
 <script>
 // 페이지를 고치면 올린다. 배포 시각은 적지 않는다 — GitHub Pages 가 배포할 때마다 모든 파일의 Last-Modified 를
 // 그 시각으로 바꾸므로 document.lastModified 로 읽는다(캐시된 옛 페이지면 옛 시각이 보인다).
-const PAGE_VERSION = "0.3.1";
+const PAGE_VERSION = "0.4.0";
 
 // 서버 주소와 토큰은 이 브라우저(localStorage)에만 둔다 — 이 페이지와 저장소에는 둘 다 적지 않는다.
 // 탭을 닫아도 다시 입력하지 않게 토큰도 남긴다(2026-10-05). 대가: gbox3d.github.io 아래의 Pages 는 모두
@@ -124,12 +178,15 @@ const store = {
   clear(k) { try { localStorage.removeItem(`mzok.${k}`); } catch {} },
 };
 let session = null; // { base, token } — localStorage 를 못 쓰는 브라우저에서도 새로고침이 되게
+let requestId = 0;
 
 function show(loggedIn, message = "") {
+  if (!loggedIn) $("sharing").close();
   $("login").hidden = loggedIn;
   $("list").hidden = !loggedIn;
   $("foot").hidden = !loggedIn;
   $("refresh").hidden = !loggedIn;
+  $("share-qr").hidden = !loggedIn;
   $("logout").hidden = !loggedIn;
   $("msg").textContent = message;
   if (!loggedIn) ($("base").value ? $("token") : $("base")).focus();
@@ -145,7 +202,20 @@ function serverOrigin(raw) {
   }
 }
 
+function validDevice(device) {
+  if (typeof device?.id !== "string" || typeof device.url !== "string") return false;
+  try {
+    const url = new URL(device.url);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 async function load(base, token) {
+  const id = ++requestId;
+  $("scan-qr").disabled = true;
+  $("scan-result").hidden = true;
   let res, body = null;
   try {
     // cache 옵션은 주지 않는다 — "no-store" 를 주면 크롬이 preflight 기억까지 건너뛰어 호출마다 OPTIONS 가 붙는다.
@@ -155,12 +225,14 @@ async function load(base, token) {
   } catch {
     // 주소가 틀렸거나, 그 서버가 이 페이지에 CORS 를 열지 않았거나, JSON 이 아니다(예: 일일 한도 1027 은 HTML)
   }
+  if (id !== requestId) return;
+  $("scan-qr").disabled = false;
   if (res?.status === 401) {
     session = null;
     store.clear("token");
     return show(false, "토큰이 맞지 않습니다.");
   }
-  if (!body?.ok) {
+  if (!res?.ok || !body?.ok || !Array.isArray(body.devices) || !body.devices.every(validDevice)) {
     const why = res ? `HTTP ${res.status}${body?.message ? " — " + body.message : ""}` : "서버에 닿지 않습니다(주소 확인)";
     if ($("list").hidden) return show(false, `목록을 못 받았습니다: ${why}`);
     $("msg").textContent = `새로고침 실패: ${why}`;
@@ -219,6 +291,8 @@ $("login").onsubmit = (e) => {
 };
 $("refresh").onclick = () => load(session.base, session.token);
 $("logout").onclick = () => {
+  requestId++;
+  $("scan-qr").disabled = false;
   session = null;
   store.clear("token"); // 로그아웃 = 초기화: 서버 주소도 함께 지운다
   store.clear("base");
@@ -232,6 +306,32 @@ $("ver").textContent = `v${PAGE_VERSION} · ${new Date(document.lastModified)
 $("base").value = store.get("base") ?? "";
 const saved = store.get("token");
 $("base").value && saved ? load($("base").value, saved) : show(false);
+
+$("login").oninput = () => { $("scan-result").hidden = true; };
+$("scan-qr").onclick = async () => {
+  try {
+    const { scanLogin } = await import("./qr-ui.js");
+    if ($("login").hidden || $("scan-qr").disabled) return;
+    scanLogin(({ base, token }) => {
+      $("base").value = base;
+      $("token").value = token;
+      $("msg").textContent = "";
+      $("scan-result").textContent = base + "에 접속하려면 ‘확인’을 누르세요.";
+      $("scan-result").hidden = false;
+      $("login").querySelector('[type="submit"]').focus();
+    });
+  } catch {
+    $("msg").textContent = "QR 스캐너를 열지 못했습니다. 페이지를 새로고침해 주세요.";
+  }
+};
+$("share-qr").onclick = async () => {
+  try {
+    const { showLoginQr } = await import("./qr-ui.js");
+    if (session) await showLoginQr(() => session);
+  } catch {
+    $("msg").textContent = "로그인 QR을 만들지 못했습니다.";
+  }
+};
 </script>
 </body>
 </html>
